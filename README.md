@@ -1,14 +1,17 @@
 # THE STOPWATCH
 
-Chronometry Tycoon — a single-file idle and timing arcade web game featuring:
+Chronometry Tycoon — a modular multi-file idle and timing arcade web game.
 
-- **Stopwatch Bench**: Run, pause, overdrive-tap, upgrade, and cash out up to 6 tiers of stopwatches (with 1.5x long-run bonuses at 30s).
-- **Timing Customers**: Fulfill client duration orders using banked seconds.
-- **Horology Workshop**: Upgrade speed, cash multipliers, VIP customer payouts, and unlock the Auto-Reset Lever.
-- **Chronometer Quests**: Track milestones toward Time Warp prestige.
-- **Timing Arcade**: *Dead-On Target* and *The Blind Five* mini-games.
-- **Procedural Audio**: Web Audio / Tone.js clockwork lo-fi loop and tactile SFX.
+## Project Structure
+
+- `index.html` — Layout, HUD, tabs, watch roster table, arcade panels, and Time Warp modal.
+- `css/styles.css` — Horological grid, tactile controls, and 3D flip-and-move watch animations.
+- `js/config.js` — Tailwind theme tokens.
+- `js/audio.js` — Multi-movement Tone.js engine (*Brass Waltz*, *Neon Pendulum*, *Tourbillon Drift*, *Pulsar March*) with auto-rotation and manual track switching.
+- `js/data.js` — Stopwatch tiers (with click time/cash yields), upgrades, customers, and quests.
+- `js/minigames.js` — *Pendulum Blitz* (combo strike) and *Gear Rush* (12s gear-and-bomb frenzy).
+- `js/game.js` — Core loop, watch table rendering, flip-collect actions, prestige warp, and persistence.
 
 ## Running Locally
 
-Open `index.html` directly in any modern browser, or serve the folder with a static HTTP server.
+Serve the repository with any static HTTP server (e.g., `npx serve .` or `python3 -m http.server`) and open `index.html`.
