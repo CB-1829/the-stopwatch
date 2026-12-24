@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>THE STOPWATCH</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for Procedural Audio -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: JetBrains Mono & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: '#0B0F19',
+                        slatePanel: '#131B2E',
+                        brass: '#F59E0B',
+                        brassGlow: '#FBBF24',
+                        emeraldNeon: '#10B981',
+                        cyanNeon: '#06B6D4',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0B0F19;
+            color: #F8FAFC;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .bg-grid {
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.08) 0%, transparent 50%),
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 32px 32px, 32px 32px;
+        }
+
+        .watch-card {
+            background: linear-gradient(145deg, rgba(26, 36, 58, 0.9), rgba(15, 23, 42, 0.95));
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
+        }
+
+        .watch-card.active {
+            border-color: rgba(245, 158, 11, 0.5);
+            box-shadow: 0 0 25px -5px rgba(245, 158, 11, 0.25);
+        }
+
+        .btn-tactile {
+            transition: all 0.12s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+        }
+        .btn-tactile:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+        }
+        .btn-tactile:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0B0F19;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 99px;
+        }
+
+        @keyframes float-up {
+            0% { transform: translateY(0) scale(1); opacity: 1; }
+            100% { transform: translateY(-40px) scale(1.2); opacity: 0; }
+        }
+        .floating-text {
+            position: fixed;
+            pointer-events: none;
+            font-weight: 800;
+            z-index: 100;
+            animation: float-up 0.9s ease-out forwards;
+        }
+
+        .tab-btn.active {
+            background: linear-gradient(135deg, #F59E0B, #D97706);
+            color: #0B0F19;
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.35);
+        }
+    </style>
+</head>
+<body class="bg-grid min-h-screen flex flex-col font-sans">
+
+    <!-- ================= HEADER / TOP HUD ================= -->
+    <header class="sticky top-0 z-40 bg-obsidian/90 backdrop-blur-md border-b border-white/10 px-3 py-2.5 sm:px-6">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+                    <svg class="w-5 h-5 text-obsidian" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="13" r="8"></circle>
+                        <path d="M12 9v4l2 2"></path>
+                        <path d="M5 3 2 6"></path>
+                        <path d="m22 6-3-3"></path>
+                        <path d="M10 2h4"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-xl font-extrabold tracking-tight leading-none text-white">THE STOPWATCH</h1>
+                    <p class="text-[10px] sm:text-xs font-mono text-amber-400/90 tracking-widest uppercase">Chronometry Tycoon</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-4">
+                <div class="bg-slate-900/90 border border-white/10 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-amber-400 text-sm">⏱️</span>
+                    <div class="leading-tight">
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Seconds</div>
+                        <div id="hud-seconds" class="font-mono font-bold text-sm sm:text-base text-white">0.0</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-900/90 border border-emerald-500/30 rounded-xl px-3 py-1.5 flex items-center gap-2">
+                    <span class="text-emerald-400 text-sm">💵</span>
+                    <div class="leading-tight">
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Cash</div>
+                        <div id="hud-cash" class="font-mono font-bold text-sm sm:text-base text-emerald-400">$0</div>
+                    </div>
+                </div>
+
+                <div class="hidden md:flex bg-slate-900/90 border border-cyan-500/30 rounded-xl px-3 py-1.5 items-center gap-2">
+                    <span class="text-cyan-400 text-sm">⚡</span>
+                    <div class="leading-tight">
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Speed</div>
+                        <div id="hud-rate" class="font-mono font-bold text-sm sm:text-base text-cyan-400">0.0/s</div>
+                    </div>
+                </div>
+
+                <button id="btn-prestige" title="Time Warp (Prestige)" class="btn-tactile bg-purple-900/80 hover:bg-purple-800 border border-purple-400/40 rounded-xl px-2.5 py-1.5 text-purple-200 flex items-center gap-1.5 text-xs font-bold">
+                    <span>🌀</span>
+                    <span id="hud-shards" class="font-mono">0</span>
+                </button>
+
+                <button id="btn-mute" title="Toggle Sound" class="btn-tactile bg-slate-800 hover:bg-slate-700 border border-white/10 rounded-xl p-2 text-slate-200">
+                    <span id="mute-icon">🔊</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ================= MAIN NAVIGATION TABS ================= -->
+    <nav class="bg-obsidian/60 border-b border-white/5 px-2 py-2 sticky top-[57px] sm:top-[61px] z-30 backdrop-blur-sm">
+        <div class="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button data-tab="watches" class="tab-btn active btn-tactile whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/80 border border-white/10 flex items-center gap-1.5">
+                <span>⏱️</span> Watches <span id="badge-watches" class="bg-black/30 px-1.5 py-0.5 rounded-md text-[10px] font-mono">1</span>
+            </button>
+            <button data-tab="customers" class="tab-btn btn-tactile whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/80 border border-white/10 flex items-center gap-1.5">
+                <span>👥</span> Customers <span id="badge-customers" class="hidden bg-emerald-500 text-obsidian px-1.5 py-0.5 rounded-md text-[10px] font-mono font-extrabold">0</span>
+            </button>
+            <button data-tab="upgrades" class="tab-btn btn-tactile whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/80 border border-white/10 flex items-center gap-1.5">
+                <span>🛠️</span> Upgrades
+            </button>
+            <button data-tab="quests" class="tab-btn btn-tactile whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/80 border border-white/10 flex items-center gap-1.5">
+                <span>📜</span> Quests <span id="badge-quests" class="hidden bg-amber-400 text-obsidian px-1.5 py-0.5 rounded-md text-[10px] font-mono font-extrabold">!</span>
+            </button>
+            <button data-tab="minigames" class="tab-btn btn-tactile whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-300 bg-slate-800/80 border border-white/10 flex items-center gap-1.5">
+                <span>🎮</span> Mini-Games
+            </button>
+        </div>
+    </nav>
+
+    <!-- ================= MAIN WORKSPACE ================= -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6 pb-20">
+
+        <!-- TAB 1: STOPWATCHES -->
+        <section id="tab-watches" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-white/10 p-3 sm:p-4 rounded-2xl">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">Your Stopwatch Bench</h2>
+                    <p class="text-xs text-slate-400">Run stopwatches to accumulate <span class="text-amber-400 font-semibold">Seconds</span>, then <span class="text-emerald-400 font-semibold">Cash Out</span> for money and combo bonuses!</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-start-all" class="btn-tactile bg-emerald-500 hover:bg-emerald-400 text-obsidian font-extrabold text-xs sm:text-sm px-4 py-2 rounded-xl">
+                        ▶ START ALL
+                    </button>
+                    <button id="btn-cash-all" class="btn-tactile bg-amber-500 hover:bg-amber-400 text-obsidian font-extrabold text-xs sm:text-sm px-4 py-2 rounded-xl">
+                        💰 CASH ALL
+                    </button>
+                </div>
+            </div>
+
+            <div id="watches-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+            <div class="pt-2">
+                <button id="btn-buy-watch" class="w-full btn-tactile bg-slate-800/90 hover:bg-slate-700/90 border border-dashed border-amber-500/50 rounded-2xl p-4 flex items-center justify-center gap-3 text-amber-400 font-bold transition">
+                    <span class="text-xl">➕</span>
+                    <div class="text-left">
+                        <div class="text-sm sm:text-base">Acquire Next Stopwatch Slot</div>
+                        <div id="next-watch-info" class="text-xs font-mono text-slate-400">Cost: $120</div>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <!-- TAB 2: CUSTOMERS -->
+        <section id="tab-customers" class="hidden space-y-4">
+            <div class="bg-slate-900/70 border border-white/10 p-4 rounded-2xl flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white">Timing Customers</h2>
+                    <p class="text-xs text-slate-400">Clients need specific durations timed. Fulfill orders with your banked <span class="text-amber-400 font-semibold">Seconds</span> for massive payouts!</p>
+                </div>
+                <button id="btn-refresh-customers" class="btn-tactile bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 font-bold text-xs px-3 py-2 rounded-xl">
+                    🔄 New Clients ($50)
+                </button>
+            </div>
+            <div id="customers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </section>
+
+        <!-- TAB 3: UPGRADES -->
+        <section id="tab-upgrades" class="hidden space-y-4">
+            <div class="bg-slate-900/70 border border-white/10 p-4 rounded-2xl">
+                <h2 class="text-base sm:text-lg font-bold text-white">Horology Workshop</h2>
+                <p class="text-xs text-slate-400">Upgrade clockwork speed, cash multipliers, and unlock automation.</p>
+            </div>
+            <div id="upgrades-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- TAB 4: QUESTS -->
+        <section id="tab-quests" class="hidden space-y-4">
+            <div class="bg-slate-900/70 border border-white/10 p-4 rounded-2xl">
+                <h2 class="text-base sm:text-lg font-bold text-white">Chronometer Quests</h2>
+                <p class="text-xs text-slate-400">Complete milestones to earn cash bonuses and unlock Time Warp prestige.</p>
+            </div>
+            <div id="quests-list" class="space-y-3"></div>
+        </section>
+
+        <!-- TAB 5: MINI-GAMES -->
+        <section id="tab-minigames" class="hidden space-y-6">
+            <div class="bg-slate-900/70 border border-white/10 p-4 rounded-2xl">
+                <h2 class="text-base sm:text-lg font-bold text-white">Timing Arcade</h2>
+                <p class="text-xs text-slate-400">Test your internal clock to win instant cash and bonus seconds!</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="watch-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-mono font-bold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-2.5 py-1 rounded-lg">Mini-Game 1</span>
+                            <span class="text-xs text-slate-400">Precision</span>
+                        </div>
+                        <h3 class="text-xl font-extrabold text-white">Dead-On Target</h3>
+                        <p class="text-xs text-slate-400 mt-1">Start the timer and hit <strong class="text-white">STOP</strong> as close to the target time as possible.</p>
+                    </div>
+
+                    <div class="bg-obsidian/80 border border-white/10 rounded-2xl p-6 text-center space-y-2">
+                        <div class="text-xs uppercase font-mono text-slate-400">Target Time: <span id="mg1-target" class="text-amber-400 font-bold text-base">5.00s</span></div>
+                        <div id="mg1-display" class="font-mono font-extrabold text-4xl sm:text-5xl tracking-wider text-white">0.00s</div>
+                        <div id="mg1-result" class="text-xs sm:text-sm font-bold min-h-[20px] text-emerald-400">Ready to test your reflexes?</div>
+                    </div>
+
+                    <button id="mg1-btn" class="w-full btn-tactile bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-obsidian font-extrabold py-3.5 rounded-xl text-base">
+                        START
+                    </button>
+                </div>
+
+                <div class="watch-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400 bg-cyan-400/10 px-2.5 py-1 rounded-lg">Mini-Game 2</span>
+                            <span class="text-xs text-slate-400">Memory & Rhythm</span>
+                        </div>
+                        <h3 class="text-xl font-extrabold text-white">The Blind Five</h3>
+                        <p class="text-xs text-slate-400 mt-1">The display hides after 1.5s! Count in your head and stop exactly at <strong class="text-cyan-400">5.00s</strong>.</p>
+                    </div>
+
+                    <div class="bg-obsidian/80 border border-white/10 rounded-2xl p-6 text-center space-y-2">
+                        <div class="text-xs uppercase font-mono text-slate-400">Goal: <span class="text-cyan-400 font-bold text-base">5.00s</span></div>
+                        <div id="mg2-display" class="font-mono font-extrabold text-4xl sm:text-5xl tracking-wider text-white">0.00s</div>
+                        <div id="mg2-result" class="text-xs sm:text-sm font-bold min-h-[20px] text-cyan-300">Trust your inner pendulum.</div>
+                    </div>
+
+                    <button id="mg2-btn" class="w-full btn-tactile bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-obsidian font-extrabold py-3.5 rounded-xl text-base">
+                        START
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+    <script>
+        const Sound = {
+            muted: false,
+            initialized: false,
+            musicStarted: false,
+            synth: null,
+            metal: null,
+            musicSynth: null,
+            musicLoop: null,
+            init() {
+                if (this.initialized) return;
+                try {
+                    this.synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.005, decay: 0.1, sustain: 0.05, release: 0.2 }
+                    }).toDestination();
+                    this.synth.volume.value = -10;
+
+                    this.metal = new Tone.MembraneSynth().toDestination();
+                    this.metal.volume.value = -14;
+
+                    this.musicSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.04, decay: 0.25, sustain: 0.1, release: 0.6 }
+                    }).toDestination();
+                    this.musicSynth.volume.value = -22;
+
+                    const chords = [
+                        ['C4', 'E4', 'G4', 'B4'],
+                        ['A3', 'C4', 'E4', 'G4'],
+                        ['F3', 'A3', 'C4', 'E4'],
+                        ['G3', 'B3', 'D4', 'F4']
+                    ];
+                    let step = 0;
+                    this.musicLoop = new Tone.Loop(time => {
+                        if (this.muted) return;
+                        const chord = chords[Math.floor(step / 4) % chords.length];
+                        const note = chord[step % 4];
+                        this.musicSynth.triggerAttackRelease(note, '8n', time);
+                        if (step % 4 === 0) {
+                            this.musicSynth.triggerAttackRelease(chord[0].replace('4', '3').replace('3', '2'), '2n', time);
+                        }
+                        step++;
+                    }, '4n');
+
+                    this.initialized = true;
+                } catch (e) {}
+            },
+            startMusic() {
+                if (this.musicStarted || this.muted) return;
+                this.init();
+                try {
+                    Tone.start();
+                    Tone.Transport.bpm.value = 88;
+                    if (this.musicLoop) this.musicLoop.start(0);
+                    Tone.Transport.start();
+                    this.musicStarted = true;
+                } catch (e) {}
+            },
+            playClick() {
+                if (this.muted) return;
+                this.startMusic();
+                try { this.metal?.triggerAttackRelease('C2', '32n'); } catch (e) {}
+            },
+            playCash() {
+                if (this.muted) return;
+                this.startMusic();
+                try {
+                    const now = Tone.now();
+                    this.synth?.triggerAttackRelease('E5', '16n', now);
+                    this.synth?.triggerAttackRelease('A5', '16n', now + 0.07);
+                    this.synth?.triggerAttackRelease('C6', '8n', now + 0.14);
+                } catch (e) {}
+            },
+            playUpgrade() {
+                if (this.muted) return;
+                this.startMusic();
+                try {
+                    const now = Tone.now();
+                    this.synth?.triggerAttackRelease('G4', '16n', now);
+                    this.synth?.triggerAttackRelease('B4', '16n', now + 0.06);
+                    this.synth?.triggerAttackRelease('D5', '8n', now + 0.12);
+                } catch (e) {}
+            },
+            playError() {
+                if (this.muted) return;
+                this.startMusic();
+                try { this.synth?.triggerAttackRelease('F2', '16n'); } catch (e) {}
+            }
+        };
+
+        const WATCH_TIERS = [
+            { name: 'Plastic Gym Timer', baseRate: 1.0, cost: 0, color: 'text-slate-300', ring: '#94a3b8' },
+            { name: 'Brass Field Watch', baseRate: 2.0, cost: 120, color: 'text-amber-400', ring: '#f59e0b' },
+            { name: 'Chrono-Diver 300', baseRate: 4.5, cost: 850, color: 'text-cyan-400', ring: '#06b6d4' },
+            { name: 'Swiss Tourbillon', baseRate: 11.0, cost: 4800, color: 'text-emerald-400', ring: '#10b981' },
+            { name: 'Quantum Atomic', baseRate: 28.0, cost: 24000, color: 'text-purple-400', ring: '#a855f7' },
+            { name: 'Celestial Pulsar', baseRate: 75.0, cost: 120000, color: 'text-rose-400', ring: '#f43f5e' }
+        ];
+
+        const CUSTOMER_NAMES = [
+            { name: 'Chef Marco', role: 'Pasta Timer', icon: '👨‍🍳' },
+            { name: 'Coach Jenkins', role: 'Sprint Trials', icon: '🏃' },
+            { name: 'Dr. Vance', role: 'Lab Synthesis', icon: '🧪' },
+            { name: 'DJ Nova', role: 'Beat Drop Sync', icon: '🎧' },
+            { name: 'Astra', role: 'Rocket Burn', icon: '🚀' },
+            { name: 'Master Li', role: 'Tea Steep', icon: '🍵' },
+            { name: 'Baroness Von Tick', role: 'Opera Cue', icon: '🎭' },
+            { name: 'Max Turbo', role: 'Pit Stop', icon: '🏎️' }
+        ];
+
+        const defaultState = {
+            seconds: 0,
+            cash: 0,
+            totalSecondsEarned: 0,
+            totalCashEarned: 0,
+            timeShards: 0,
+            customersServed: 0,
+            minigamesPlayed: 0,
+            watches: [{ id: 1, tier: 0, elapsed: 0, running: true }],
+            customers: [],
+            upgrades: { oil: 0, multiplier: 0, autoCash: 0, magnet: 0 },
+            questsClaimed: [],
+            lastSave: Date.now()
+        };
+
+        let state = JSON.parse(JSON.stringify(defaultState));
+
+        const UPGRADE_DEFS = [
+            { id: 'oil', name: 'Synthetic Watch Oil', desc: 'Increases all stopwatch ticking speed by +20% per level.', icon: '🛢️', baseCost: 75, costMult: 2.35, maxLevel: 20 },
+            { id: 'multiplier', name: 'Golden Escapement', desc: 'Increases Cash Out payout from stopwatches by +25% per level.', icon: '⚙️', baseCost: 120, costMult: 2.45, maxLevel: 20 },
+            { id: 'magnet', name: 'VIP Lounge', desc: 'Increases Customer order payouts by +20% per level.', icon: '💎', baseCost: 250, costMult: 2.6, maxLevel: 15 },
+            { id: 'autoCash', name: 'Auto-Reset Lever', desc: 'Automatically cashes out & restarts any watch reaching 30s elapsed.', icon: '🤖', baseCost: 3500, costMult: 1, maxLevel: 1 }
+        ];
+
+        const QUEST_DEFS = [
+            { id: 'q1', title: 'First Tick', desc: 'Accumulate 60 total seconds.', goal: 60, type: 'totalSecondsEarned', reward: 40 },
+            { id: 'q2', title: 'Pocket Change', desc: 'Earn $250 total cash.', goal: 250, type: 'totalCashEarned', reward: 100 },
+            { id: 'q3', title: 'Dual Chronograph', desc: 'Own 2 stopwatches.', goal: 2, type: 'watchCount', reward: 120 },
+            { id: 'q4', title: 'People Pleaser', desc: 'Serve 5 customers.', goal: 5, type: 'customersServed', reward: 220 },
+            { id: 'q5', title: 'Arcade Enthusiast', desc: 'Play 3 timing mini-games.', goal: 3, type: 'minigamesPlayed', reward: 180 },
+            { id: 'q6', title: 'Time Lord Apprentice', desc: 'Accumulate 5,000 total seconds.', goal: 5000, type: 'totalSecondsEarned', reward: 1200 },
+            { id: 'q7', title: 'Master Horologist', desc: 'Own 4 stopwatches.', goal: 4, type: 'watchCount', reward: 2500 },
+            { id: 'q8', title: 'Quantum Collector', desc: 'Earn $50,000 total cash to unlock Time Warp.', goal: 50000, type: 'totalCashEarned', reward: 5000 }
+        ];
+
+        function getShardMultiplier() { return 1 + (state.timeShards || 0) * 0.5; }
+        function getSpeedMultiplier() { return (1 + state.upgrades.oil * 0.20) * getShardMultiplier(); }
+        function getCashMultiplier() { return (1 + state.upgrades.multiplier * 0.25) * getShardMultiplier(); }
+        function getCustomerMultiplier() { return (1 + state.upgrades.magnet * 0.20) * getShardMultiplier(); }
+        function getPendingShards() {
+            if (state.totalCashEarned < 50000) return 0;
+            return Math.floor(Math.sqrt(state.totalCashEarned / 50000));
+        }
+        function getUpgradeCost(def) {
+            const lvl = state.upgrades[def.id] || 0;
+            return Math.floor(def.baseCost * Math.pow(def.costMult, lvl));
+        }
+        function formatTime(sec) {
+            if (sec < 60) return `${sec.toFixed(1)}s`;
+            const m = Math.floor(sec / 60);
+            const s = (sec % 60).toFixed(0).padStart(2, '0');
+            return `${m}m ${s}s`;
+        }
+        function formatNum(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return Math.floor(num).toLocaleString();
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-white/15 text-white',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-300',
+                gold: 'bg-amber-950/95 border-amber-500/50 text-amber-300',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-300'
+            };
+            toast.className = `pointer-events-auto border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold shadow-xl backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${colors[type]}`;
+            toast.textContent = msg;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        function spawnFloatText(x, y, text, color = '#10B981') {
+            const el = document.createElement('div');
+            el.className = 'floating-text font-mono text-sm sm:text-base';
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            el.textContent = text;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        function generateCustomer() {
+            const profile = CUSTOMER_NAMES[Math.floor(Math.random() * CUSTOMER_NAMES.length)];
+            const scale = Math.max(1, state.watches.length * 2.2);
+            const targetSeconds = Math.floor((20 + Math.random() * 35) * scale);
+            const payout = Math.floor(targetSeconds * 1.15 * getCustomerMultiplier());
+            return { id: 'c_' + Math.random().toString(36).slice(2, 9), name: profile.name, role: profile.role, icon: profile.icon, reqSeconds: targetSeconds, payout };
+        }
+
+        function ensureCustomers() {
+            while (state.customers.length < 4) state.customers.push(generateCustomer());
+        }
+
+        function renderHUD() {
+            document.getElementById('hud-seconds').textContent = state.seconds.toFixed(1);
+            document.getElementById('hud-cash').textContent = '$' + formatNum(state.cash);
+            let totalRate = 0;
+            const speedMult = getSpeedMultiplier();
+            state.watches.forEach(w => { if (w.running) totalRate += WATCH_TIERS[w.tier].baseRate * speedMult; });
+            document.getElementById('hud-rate').textContent = `${totalRate.toFixed(1)}/s`;
+            document.getElementById('badge-watches').textContent = state.watches.length;
+
+            const shardsEl = document.getElementById('hud-shards');
+            const pending = getPendingShards();
+            if (shardsEl) shardsEl.textContent = pending > 0 ? `${state.timeShards || 0} (+${pending})` : (state.timeShards || 0);
+
+            const readyCustomers = state.customers.filter(c => state.seconds >= c.reqSeconds).length;
+            const cBadge = document.getElementById('badge-customers');
+            cBadge.textContent = readyCustomers;
+            cBadge.classList.toggle('hidden', readyCustomers === 0);
+
+            const hasQuest = QUEST_DEFS.some(q => !state.questsClaimed.includes(q.id) && getQuestProgress(q) >= q.goal);
+            document.getElementById('badge-quests').classList.toggle('hidden', !hasQuest);
+        }
+
+        function renderWatches() {
+            const grid = document.getElementById('watches-grid');
+            grid.innerHTML = '';
+
+            state.watches.forEach(w => {
+                const tier = WATCH_TIERS[w.tier];
+                const rate = tier.baseRate * getSpeedMultiplier();
+                const cashValue = Math.floor(w.elapsed * 0.45 * getCashMultiplier());
+                const pct = Math.min(100, (w.elapsed / 30) * 100);
+                const strokeDash = 251.2;
+                const strokeOffset = strokeDash - (strokeDash * pct) / 100;
+
+                const card = document.createElement('div');
+                card.className = `watch-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${w.running ? 'active' : ''}`;
+                card.dataset.watchId = w.id;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <div class="text-[10px] font-mono uppercase tracking-widest text-slate-400">Unit #${w.id}</div>
+                            <h3 class="font-bold text-sm sm:text-base ${tier.color}">${tier.name}</h3>
+                        </div>
+                        <span class="font-mono text-xs bg-black/30 px-2 py-1 rounded-lg text-cyan-300 font-bold">+${rate.toFixed(1)}s/s</span>
+                    </div>
+                    <div onclick="boostWatch(${w.id}, event)" title="Tap to Overdrive!" class="relative flex items-center justify-center py-2 cursor-pointer active:scale-95 transition-transform">
+                        <svg class="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="7"></circle>
+                            <circle class="watch-ring transition-all duration-150" cx="50" cy="50" r="40" fill="none" stroke="${tier.ring}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${strokeDash}" stroke-dashoffset="${strokeOffset}"></circle>
+                        </svg>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span class="watch-time font-mono font-extrabold text-xl text-white">${formatTime(w.elapsed)}</span>
+                            <span class="watch-val text-[11px] font-mono font-bold text-emerald-400">$${cashValue}</span>
+                            <span class="text-[9px] font-mono text-amber-400/80 uppercase tracking-wider mt-0.5">Tap +0.5s</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="toggleWatch(${w.id})" class="btn-tactile py-2 rounded-xl text-xs font-extrabold ${w.running ? 'bg-slate-700 hover:bg-slate-600 text-amber-300' : 'bg-emerald-500 hover:bg-emerald-400 text-obsidian'}">${w.running ? '⏸ PAUSE' : '▶ RUN'}</button>
+                        <button onclick="cashOutWatch(${w.id}, event)" class="btn-tactile bg-amber-500 hover:bg-amber-400 text-obsidian py-2 rounded-xl text-xs font-extrabold" ${w.elapsed < 1 ? 'disabled' : ''}>💰 CASH OUT</button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+
+            const buyBtn = document.getElementById('btn-buy-watch');
+            const info = document.getElementById('next-watch-info');
+            const nextTierIndex = state.watches.length;
+            if (nextTierIndex >= WATCH_TIERS.length) {
+                buyBtn.disabled = true;
+                info.textContent = 'All 6 Stopwatch Slots Unlocked!';
+            } else {
+                const nextTier = WATCH_TIERS[nextTierIndex];
+                buyBtn.disabled = state.cash < nextTier.cost;
+                info.textContent = `${nextTier.name} (${nextTier.baseRate}s/s) — Cost: $${formatNum(nextTier.cost)}`;
+            }
+        }
+
+        function updateWatchDisplays() {
+            const cashMult = getCashMultiplier();
+            state.watches.forEach(w => {
+                const card = document.querySelector(`[data-watch-id="${w.id}"]`);
+                if (!card) return;
+                const timeEl = card.querySelector('.watch-time');
+                const valEl = card.querySelector('.watch-val');
+                const ringEl = card.querySelector('.watch-ring');
+                const cashBtn = card.querySelector('button[onclick^="cashOutWatch"]');
+                const cashVal = Math.floor(w.elapsed * 0.45 * cashMult);
+                if (timeEl) timeEl.textContent = formatTime(w.elapsed);
+                if (valEl) valEl.textContent = '$' + formatNum(cashVal);
+                if (ringEl) ringEl.style.strokeDashoffset = 251.2 - (251.2 * Math.min(100, (w.elapsed / 30) * 100)) / 100;
+                if (cashBtn) cashBtn.disabled = w.elapsed < 1;
+            });
+        }
+
+        function renderCustomers() {
+            const grid = document.getElementById('customers-grid');
+            grid.innerHTML = '';
+            ensureCustomers();
+            state.customers.forEach(c => {
+                const canServe = state.seconds >= c.reqSeconds;
+                const card = document.createElement('div');
+                card.className = `watch-card rounded-2xl p-4 flex items-center justify-between gap-3 ${canServe ? 'border-emerald-500/50' : ''}`;
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl bg-slate-800 border border-white/10 flex items-center justify-center text-2xl shrink-0">${c.icon}</div>
+                        <div>
+                            <h3 class="font-bold text-white text-sm sm:text-base">${c.name}</h3>
+                            <p class="text-xs text-slate-400">${c.role}</p>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-xs font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-md">Needs ${c.reqSeconds}s</span>
+                                <span class="text-xs font-mono font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-md">Pays $${formatNum(c.payout)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="serveCustomer('${c.id}', event)" class="btn-tactile shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-extrabold ${canServe ? 'bg-emerald-500 hover:bg-emerald-400 text-obsidian' : 'bg-slate-800 text-slate-500'}" ${!canServe ? 'disabled' : ''}>${canServe ? 'SERVE' : 'NEED TIME'}</button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function renderUpgrades() {
+            const grid = document.getElementById('upgrades-grid');
+            grid.innerHTML = '';
+            UPGRADE_DEFS.forEach(def => {
+                const lvl = state.upgrades[def.id] || 0;
+                const isMax = lvl >= def.maxLevel;
+                const cost = getUpgradeCost(def);
+                const canAfford = state.cash >= cost && !isMax;
+                const card = document.createElement('div');
+                card.className = 'watch-card rounded-2xl p-4 flex flex-col justify-between gap-3';
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-2xl">${def.icon}</span>
+                            <span class="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-white/10 text-amber-300">LVL ${lvl} / ${def.maxLevel}</span>
+                        </div>
+                        <h3 class="font-bold text-white text-sm sm:text-base">${def.name}</h3>
+                        <p class="text-xs text-slate-400 mt-1">${def.desc}</p>
+                    </div>
+                    <button onclick="buyUpgrade('${def.id}')" class="w-full btn-tactile py-2.5 rounded-xl text-xs font-extrabold ${isMax ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : canAfford ? 'bg-amber-500 hover:bg-amber-400 text-obsidian' : 'bg-slate-800 text-slate-500'}" ${!canAfford ? 'disabled' : ''}>${isMax ? 'MAXED OUT' : `BUY — $${formatNum(cost)}`}</button>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function getQuestProgress(q) {
+            if (q.type === 'watchCount') return state.watches.length;
+            return state[q.type] || 0;
+        }
+
+        function renderQuests() {
+            const list = document.getElementById('quests-list');
+            list.innerHTML = '';
+            QUEST_DEFS.forEach(q => {
+                const claimed = state.questsClaimed.includes(q.id);
+                const prog = getQuestProgress(q);
+                const pct = Math.min(100, (prog / q.goal) * 100);
+                const ready = prog >= q.goal && !claimed;
+                const row = document.createElement('div');
+                row.className = `watch-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${ready ? 'border-amber-400/60' : ''}`;
+                row.innerHTML = `
+                    <div class="flex-1 space-y-1.5">
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-bold text-white text-sm sm:text-base">${q.title}</h3>
+                            <span class="text-xs font-mono text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-md">+$${q.reward}</span>
+                        </div>
+                        <p class="text-xs text-slate-400">${q.desc}</p>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full transition-all duration-300 ${claimed ? 'bg-emerald-500' : 'bg-amber-400'}" style="width: ${pct}%"></div>
+                        </div>
+                        <div class="text-[10px] font-mono text-slate-400">${Math.min(Math.floor(prog), q.goal)} / ${q.goal}</div>
+                    </div>
+                    <button onclick="claimQuest('${q.id}')" class="btn-tactile shrink-0 px-4 py-2 rounded-xl text-xs font-extrabold ${claimed ? 'bg-slate-800 text-emerald-400' : ready ? 'bg-amber-500 hover:bg-amber-400 text-obsidian' : 'bg-slate-800 text-slate-500'}" ${!ready ? 'disabled' : ''}>${claimed ? '✓ CLAIMED' : ready ? 'CLAIM REWARD' : 'IN PROGRESS'}</button>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        window.toggleWatch = function(id) {
+            const w = state.watches.find(x => x.id === id);
+            if (!w) return;
+            w.running = !w.running;
+            Sound.playClick();
+            renderWatches();
+        };
+
+        window.boostWatch = function(id, ev) {
+            const w = state.watches.find(x => x.id === id);
+            if (!w) return;
+            const gain = 0.5 * getSpeedMultiplier();
+            w.elapsed += gain;
+            state.seconds += gain;
+            state.totalSecondsEarned += gain;
+            Sound.playClick();
+            if (ev) spawnFloatText(ev.clientX - 15, ev.clientY - 20, `+${gain.toFixed(1)}s`, '#FBBF24');
+            updateWatchDisplays();
+            renderHUD();
+        };
+
+        window.cashOutWatch = function(id, ev) {
+            const w = state.watches.find(x => x.id === id);
+            if (!w || w.elapsed < 1) return;
+            const isLongRun = w.elapsed >= 30;
+            const payout = Math.floor(w.elapsed * 0.45 * getCashMultiplier() * (isLongRun ? 1.5 : 1));
+            state.cash += payout;
+            state.totalCashEarned += payout;
+            w.elapsed = 0;
+            Sound.playCash();
+            if (ev) spawnFloatText(ev.clientX - 20, ev.clientY - 20, `+$${formatNum(payout)}${isLongRun ? ' (1.5x!)' : ''}`, '#FBBF24');
+            showToast(`Cashed out $${formatNum(payout)}${isLongRun ? ' — 1.5x Long-Run Bonus!' : ''}`, isLongRun ? 'gold' : 'success');
+            saveGame();
+            updateWatchDisplays();
+            renderHUD();
+        };
+
+        window.serveCustomer = function(id, ev) {
+            const idx = state.customers.findIndex(c => c.id === id);
+            if (idx === -1) return;
+            const c = state.customers[idx];
+            if (state.seconds < c.reqSeconds) { Sound.playError(); return; }
+            state.seconds -= c.reqSeconds;
+            state.cash += c.payout;
+            state.totalCashEarned += c.payout;
+            state.customersServed++;
+            state.customers.splice(idx, 1);
+            ensureCustomers();
+            Sound.playCash();
+            if (ev) spawnFloatText(ev.clientX - 20, ev.clientY - 20, `+$${c.payout}`, '#10B981');
+            showToast(`Served ${c.name}! Earned $${formatNum(c.payout)}`, 'success');
+            saveGame();
+            renderCustomers();
+            renderHUD();
+        };
+
+        window.buyUpgrade = function(id) {
+            const def = UPGRADE_DEFS.find(u => u.id === id);
+            if (!def) return;
+            const lvl = state.upgrades[id] || 0;
+            const cost = getUpgradeCost(def);
+            if (lvl >= def.maxLevel || state.cash < cost) return;
+            state.cash -= cost;
+            state.upgrades[id] = lvl + 1;
+            Sound.playUpgrade();
+            showToast(`Upgraded ${def.name} to LVL ${lvl + 1}!`, 'gold');
+            saveGame();
+            renderUpgrades();
+            renderWatches();
+            renderHUD();
+        };
+
+        window.claimQuest = function(id) {
+            const q = QUEST_DEFS.find(x => x.id === id);
+            if (!q || state.questsClaimed.includes(id) || getQuestProgress(q) < q.goal) return;
+            state.questsClaimed.push(id);
+            state.cash += q.reward;
+            state.totalCashEarned += q.reward;
+            Sound.playCash();
+            showToast(`Quest Complete: ${q.title} (+$${q.reward})`, 'gold');
+            saveGame();
+            renderQuests();
+            renderHUD();
+        };
+
+        let mg1State = { running: false, start: 0, target: 5.0, raf: null };
+        function initMiniGame1() {
+            const btn = document.getElementById('mg1-btn');
+            const display = document.getElementById('mg1-display');
+            const result = document.getElementById('mg1-result');
+            const targetEl = document.getElementById('mg1-target');
+            function pickTarget() {
+                mg1State.target = Number((3 + Math.random() * 5).toFixed(2));
+                targetEl.textContent = mg1State.target.toFixed(2) + 's';
+            }
+            pickTarget();
+            function loop() {
+                if (!mg1State.running) return;
+                display.textContent = ((performance.now() - mg1State.start) / 1000).toFixed(2) + 's';
+                mg1State.raf = requestAnimationFrame(loop);
+            }
+            btn.addEventListener('click', () => {
+                if (!mg1State.running) {
+                    mg1State.running = true;
+                    mg1State.start = performance.now();
+                    btn.textContent = 'STOP!';
+                    btn.classList.replace('from-amber-500', 'from-rose-500');
+                    btn.classList.replace('to-orange-500', 'to-red-600');
+                    result.textContent = 'Hit STOP at ' + mg1State.target.toFixed(2) + 's!';
+                    Sound.playClick();
+                    loop();
+                } else {
+                    mg1State.running = false;
+                    cancelAnimationFrame(mg1State.raf);
+                    const elapsed = (performance.now() - mg1State.start) / 1000;
+                    const diff = Math.abs(elapsed - mg1State.target);
+                    state.minigamesPlayed++;
+                    btn.textContent = 'PLAY AGAIN';
+                    btn.classList.replace('from-rose-500', 'from-amber-500');
+                    btn.classList.replace('to-red-600', 'to-orange-500');
+                    let reward = 0;
+                    if (diff <= 0.08) { reward = 150; state.seconds += 20; result.textContent = `PERFECT! Off by ${diff.toFixed(2)}s (+$${reward} & +20s)`; Sound.playCash(); }
+                    else if (diff <= 0.30) { reward = 60; result.textContent = `GREAT! Off by ${diff.toFixed(2)}s (+$${reward})`; Sound.playUpgrade(); }
+                    else if (diff <= 0.75) { reward = 20; result.textContent = `Close! Off by ${diff.toFixed(2)}s (+$${reward})`; Sound.playClick(); }
+                    else { result.textContent = `Too far! Off by ${diff.toFixed(2)}s. Try again!`; Sound.playError(); }
+                    state.cash += reward;
+                    state.totalCashEarned += reward;
+                    pickTarget();
+                    saveGame();
+                    renderHUD();
+                }
+            });
+        }
+
+        let mg2State = { running: false, start: 0, raf: null };
+        function initMiniGame2() {
+            const btn = document.getElementById('mg2-btn');
+            const display = document.getElementById('mg2-display');
+            const result = document.getElementById('mg2-result');
+            function loop() {
+                if (!mg2State.running) return;
+                const elapsed = (performance.now() - mg2State.start) / 1000;
+                display.textContent = elapsed < 1.5 ? elapsed.toFixed(2) + 's' : '?.??s';
+                mg2State.raf = requestAnimationFrame(loop);
+            }
+            btn.addEventListener('click', () => {
+                if (!mg2State.running) {
+                    mg2State.running = true;
+                    mg2State.start = performance.now();
+                    btn.textContent = 'STOP AT 5.00s!';
+                    result.textContent = 'Display hides at 1.50s... trust your rhythm!';
+                    Sound.playClick();
+                    loop();
+                } else {
+                    mg2State.running = false;
+                    cancelAnimationFrame(mg2State.raf);
+                    const elapsed = (performance.now() - mg2State.start) / 1000;
+                    display.textContent = elapsed.toFixed(2) + 's';
+                    const diff = Math.abs(elapsed - 5.0);
+                    state.minigamesPlayed++;
+                    btn.textContent = 'TRY AGAIN';
+                    let reward = 0;
+                    if (diff <= 0.15) { reward = 250; result.textContent = `LEGENDARY! Off by ${diff.toFixed(2)}s (+$${reward})`; Sound.playCash(); }
+                    else if (diff <= 0.45) { reward = 90; result.textContent = `AWESOME! Off by ${diff.toFixed(2)}s (+$${reward})`; Sound.playUpgrade(); }
+                    else if (diff <= 1.0) { reward = 30; result.textContent = `Not bad! Off by ${diff.toFixed(2)}s (+$${reward})`; Sound.playClick(); }
+                    else { result.textContent = `Way off by ${diff.toFixed(2)}s!`; Sound.playError(); }
+                    state.cash += reward;
+                    state.totalCashEarned += reward;
+                    saveGame();
+                    renderHUD();
+                }
+            });
+        }
+
+        function saveGame() {
+            try { state.lastSave = Date.now(); localStorage.setItem('THE_STOPWATCH_SAVE', JSON.stringify(state)); } catch (e) {}
+        }
+
+        function loadGame() {
+            try {
+                const raw = localStorage.getItem('THE_STOPWATCH_SAVE');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = Object.assign({}, defaultState, parsed);
+                    state.upgrades = Object.assign({}, defaultState.upgrades, parsed.upgrades || {});
+                }
+            } catch (e) {}
+            ensureCustomers();
+        }
+
+        function bindUI() {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    Sound.playClick();
+                    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    const target = btn.dataset.tab;
+                    document.querySelectorAll('main > section').forEach(sec => sec.classList.toggle('hidden', sec.id !== `tab-${target}`));
+                    if (target === 'watches') renderWatches();
+                    if (target === 'customers') renderCustomers();
+                    if (target === 'upgrades') renderUpgrades();
+                    if (target === 'quests') renderQuests();
+                });
+            });
+
+            document.getElementById('btn-mute').addEventListener('click', () => {
+                Sound.muted = !Sound.muted;
+                document.getElementById('mute-icon').textContent = Sound.muted ? '🔇' : '🔊';
+                if (!Sound.muted) Sound.startMusic();
+                else { try { Tone.Transport.pause(); } catch (e) {} }
+            });
+
+            document.getElementById('btn-buy-watch').addEventListener('click', () => {
+                const nextTierIdx = state.watches.length;
+                if (nextTierIdx >= WATCH_TIERS.length) return;
+                const nextTier = WATCH_TIERS[nextTierIdx];
+                if (state.cash < nextTier.cost) { Sound.playError(); return; }
+                state.cash -= nextTier.cost;
+                state.watches.push({ id: state.watches.length + 1, tier: nextTierIdx, elapsed: 0, running: true });
+                Sound.playUpgrade();
+                showToast(`Unlocked ${nextTier.name}!`, 'gold');
+                saveGame();
+                renderWatches();
+                renderHUD();
+            });
+
+            document.getElementById('btn-start-all').addEventListener('click', () => {
+                let started = 0;
+                state.watches.forEach(w => { if (!w.running) { w.running = true; started++; } });
+                Sound.playClick();
+                if (started > 0) showToast(`Started ${started} stopwatch${started > 1 ? 'es' : ''}!`, 'success');
+                renderWatches();
+            });
+
+            document.getElementById('btn-cash-all').addEventListener('click', () => {
+                let totalPayout = 0, cashedCount = 0;
+                const baseMult = getCashMultiplier();
+                state.watches.forEach(w => {
+                    if (w.elapsed >= 1) {
+                        const isLongRun = w.elapsed >= 30;
+                        totalPayout += Math.floor(w.elapsed * 0.45 * baseMult * (isLongRun ? 1.5 : 1));
+                        w.elapsed = 0;
+                        cashedCount++;
+                    }
+                });
+                if (cashedCount > 0) {
+                    state.cash += totalPayout;
+                    state.totalCashEarned += totalPayout;
+                    Sound.playCash();
+                    showToast(`Cashed all ${cashedCount} watches for $${formatNum(totalPayout)}!`, 'gold');
+                    saveGame();
+                    updateWatchDisplays();
+                    renderHUD();
+                } else {
+                    Sound.playError();
+                    showToast('No watches have at least 1.0s to cash out.', 'info');
+                }
+            });
+
+            document.getElementById('btn-refresh-customers').addEventListener('click', () => {
+                if (state.cash < 50) { Sound.playError(); showToast('Need $50 to call new clients.', 'error'); return; }
+                state.cash -= 50;
+                state.customers = [];
+                ensureCustomers();
+                Sound.playClick();
+                renderCustomers();
+                renderHUD();
+            });
+        }
+
+        let lastFrameTime = performance.now();
+        let saveTimer = 0;
+        function gameLoop(now) {
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.5);
+            lastFrameTime = now;
+            const speedMult = getSpeedMultiplier();
+            const cashMult = getCashMultiplier();
+            let gainedSec = 0;
+            state.watches.forEach(w => {
+                if (w.running) {
+                    const delta = WATCH_TIERS[w.tier].baseRate * speedMult * dt;
+                    w.elapsed += delta;
+                    gainedSec += delta;
+                    if (state.upgrades.autoCash >= 1 && w.elapsed >= 30) {
+                        const payout = Math.floor(w.elapsed * 0.45 * cashMult * 1.5);
+                        state.cash += payout;
+                        state.totalCashEarned += payout;
+                        w.elapsed = 0;
+                    }
+                }
+            });
+            if (gainedSec > 0) { state.seconds += gainedSec; state.totalSecondsEarned += gainedSec; }
+            updateWatchDisplays();
+            renderHUD();
+            saveTimer += dt;
+            if (saveTimer > 8) { saveTimer = 0; saveGame(); }
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function() {
+            loadGame();
+            bindUI();
+            initMiniGame1();
+            initMiniGame2();
+            renderWatches();
+            renderHUD();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
